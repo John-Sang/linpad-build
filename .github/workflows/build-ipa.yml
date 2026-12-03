@@ -15,6 +15,10 @@ on:
         description: Apply patches/*.patch on top of ref
         required: false
         default: "true"
+      build_style:
+        description: xcodebuild style (target for v1.5.0, scheme for main)
+        required: false
+        default: target
       ipa_name:
         description: Output IPA file name
         required: false
@@ -35,6 +39,7 @@ jobs:
       LINPAD_REF: ${{ inputs.ref }}
       ROOTFS_TAG: ${{ inputs.rootfs_tag }}
       APPLY_PATCH: ${{ inputs.apply_patch }}
+      BUILD_STYLE: ${{ inputs.build_style }}
       IPA_NAME: ${{ inputs.ipa_name }}
       REL_TAG: ${{ inputs.release_tag }}
       PATH: /opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
@@ -95,15 +100,17 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_NUMBER=$(git rev-list --count HEAD)
-          echo "building $(git rev-parse --short HEAD) build $BUILD_NUMBER"
-          xcodebuild -skipMacroValidation \
-            -project iSH.xcodeproj -scheme iSH-ARM64 -configuration Release \
-            -destination generic/platform=iOS \
-            SYMROOT="$PWD/build-ios" IPHONEOS_DEPLOYMENT_TARGET=16.0 \
-            ISH_JIT_BUILD=enabled ISH_VIRTGPU=enabled \
-            MARKETING_VERSION=1.5.0 CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= \
-            build
+          echo "building $(git rev-parse --short HEAD) build $BUILD_NUMBER style=$BUILD_STYLE"
+          COMMON=(-project iSH.xcodeproj -configuration Release -skipMacroValidation
+                  SYMROOT="$PWD/build-ios" IPHONEOS_DEPLOYMENT_TARGET=16.0
+                  ISH_JIT_BUILD=enabled ISH_VIRTGPU=enabled
+                  MARKETING_VERSION=1.5.0 CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+                  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM=)
+          if [ "$BUILD_STYLE" = "scheme" ]; then
+            xcodebuild "${COMMON[@]}" -scheme iSH-ARM64 -destination generic/platform=iOS build
+          else
+            xcodebuild "${COMMON[@]}" -target iSH-ARM64 -sdk iphoneos build
+          fi
 
       - name: Sign ad-hoc and package the IPA
         working-directory: src
