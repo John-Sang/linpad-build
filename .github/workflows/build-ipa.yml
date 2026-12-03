@@ -1,16 +1,28 @@
-name: LinPad 1.5.0 + touch fix
+name: LinPad IPA (ad-hoc signed)
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: LinPad ref to build
+        description: LinPad ref to build (tag or branch)
         required: false
-        default: main
+        default: v1.5.0
       rootfs_tag:
         description: Release tag whose Linux system is embedded
         required: false
         default: v1.5.0
+      apply_patch:
+        description: Apply patches/*.patch on top of ref
+        required: false
+        default: "true"
+      ipa_name:
+        description: Output IPA file name
+        required: false
+        default: LinPad-1.5.0-patched.ipa
+      release_tag:
+        description: Release tag to publish under
+        required: false
+        default: linpad-1.5.0-patched
 
 permissions:
   contents: write
@@ -22,6 +34,9 @@ jobs:
     env:
       LINPAD_REF: ${{ inputs.ref }}
       ROOTFS_TAG: ${{ inputs.rootfs_tag }}
+      APPLY_PATCH: ${{ inputs.apply_patch }}
+      IPA_NAME: ${{ inputs.ipa_name }}
+      REL_TAG: ${{ inputs.release_tag }}
       PATH: /opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
     steps:
       - name: Checkout builder files
@@ -35,6 +50,18 @@ jobs:
           submodules: recursive
           path: src
           fetch-depth: 1
+
+      - name: Apply patches
+        if: inputs.apply_patch == 'true'
+        working-directory: src
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for p in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "applying $(basename "$p")"
+            git apply -p1 --verbose "$p"
+          done
+          git --no-pager diff --stat
 
       - name: Toolchain
         run: |
@@ -96,31 +123,32 @@ jobs:
           codesign -v --strict --deep "$APP"
           rm -rf stage && mkdir -p stage/Payload
           ditto "$APP" "stage/Payload/iSH ARM64.app"
-          ( cd stage && zip -qry -X "$GITHUB_WORKSPACE/LinPad-1.5.0-touchfix.ipa" Payload )
+          ( cd stage && zip -qry -X "$GITHUB_WORKSPACE/$IPA_NAME" Payload )
           cd "$GITHUB_WORKSPACE"
-          shasum -a 256 LinPad-1.5.0-touchfix.ipa | tee LinPad-1.5.0-touchfix.ipa.sha256
-          ls -lh LinPad-1.5.0-touchfix.ipa
+          shasum -a 256 "$IPA_NAME" | tee "$IPA_NAME.sha256"
+          ls -lh "$IPA_NAME"
 
       - name: Publish as a release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: linpad-1.5.0-touchfix
-          name: LinPad 1.5.0 + touch fix (ad-hoc signed)
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.ipa_name }}
           body: |
             Built from fspecii/LinPad ${{ inputs.ref }} with the 1.5.0 Linux system embedded.
-            Fixes window input on the builds where the Linux popup layer swallowed touches (upstream #10).
+            Patches applied: ${{ inputs.apply_patch }}. Fixes window input on builds where the
+            Linux popup layer swallowed touches (upstream #10).
           files: |
-            LinPad-1.5.0-touchfix.ipa
-            LinPad-1.5.0-touchfix.ipa.sha256
+            ${{ inputs.ipa_name }}
+            ${{ inputs.ipa_name }}.sha256
           prerelease: true
           make_latest: false
 
       - name: Keep the IPA as a run artifact too
         uses: actions/upload-artifact@v4
         with:
-          name: LinPad-1.5.0-touchfix
+          name: ipa
           path: |
-            LinPad-1.5.0-touchfix.ipa
-            LinPad-1.5.0-touchfix.ipa.sha256
+            ${{ inputs.ipa_name }}
+            ${{ inputs.ipa_name }}.sha256
           compression-level: 0
           retention-days: 7
