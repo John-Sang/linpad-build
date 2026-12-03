@@ -15,6 +15,10 @@ on:
         description: Apply patches/*.patch on top of ref
         required: false
         default: "true"
+      min_os:
+        description: IPHONEOS_DEPLOYMENT_TARGET (17.0 for v1.5.0, 16.0 for main)
+        required: false
+        default: "17.0"
       build_style:
         description: xcodebuild style (target for v1.5.0, scheme for main)
         required: false
@@ -40,6 +44,7 @@ jobs:
       ROOTFS_TAG: ${{ inputs.rootfs_tag }}
       APPLY_PATCH: ${{ inputs.apply_patch }}
       BUILD_STYLE: ${{ inputs.build_style }}
+      MIN_OS: ${{ inputs.min_os }}
       IPA_NAME: ${{ inputs.ipa_name }}
       REL_TAG: ${{ inputs.release_tag }}
       PATH: /opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
@@ -102,7 +107,7 @@ jobs:
           BUILD_NUMBER=$(git rev-list --count HEAD)
           echo "building $(git rev-parse --short HEAD) build $BUILD_NUMBER style=$BUILD_STYLE"
           COMMON=(-project iSH.xcodeproj -configuration Release -skipMacroValidation
-                  SYMROOT="$PWD/build-ios" IPHONEOS_DEPLOYMENT_TARGET=16.0
+                  SYMROOT="$PWD/build-ios" IPHONEOS_DEPLOYMENT_TARGET="$MIN_OS"
                   ISH_JIT_BUILD=enabled ISH_VIRTGPU=enabled
                   MARKETING_VERSION=1.5.0 CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
                   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM=)
